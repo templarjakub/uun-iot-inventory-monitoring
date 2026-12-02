@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, Req } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Post, Query, Req } from "@nestjs/common";
 import {
   ApiHeader,
   ApiOkResponse,
@@ -9,6 +9,8 @@ import { Request } from "express";
 import { Profiles } from "../../common/decorators/profiles.decorator";
 import { MeasurementService } from "./measurement.service";
 import {
+  MeasurementGetLatestDtoIn,
+  MeasurementGetLatestDtoOut,
   MeasurementIngestDtoIn,
   MeasurementIngestDtoOut
 } from "./measurement.dto";
@@ -17,7 +19,8 @@ import {
 @ApiHeader({
   name: "x-uu-profile",
   required: false,
-  description: "Application Profile: Gateways (default: Gateways)"
+  description:
+    "Application Profile: Gateways pro measurement/ingest, Authorities pro measurement/getLatest (default: první povolený profil)"
 })
 @Controller("measurement")
 export class MeasurementController {
@@ -38,5 +41,21 @@ export class MeasurementController {
     @Req() req: Request
   ): Promise<MeasurementIngestDtoOut> {
     return this.measurementService.ingest(dtoIn, req.body);
+  }
+
+  @Get("getLatest")
+  @Profiles("Authorities")
+  @ApiOperation({
+    summary:
+      "12. measurement/getLatest (BUC-05, BUC-06) – Vrátí poslední měření zdroje vážicího místa",
+    description:
+      "Vrátí poslední přijaté měření pro zdroj přiřazený k vážicímu místu (weighingPointId) pro zobrazení a obnovení v MeasurementInfo (TareForm, CalibrationForm). Pokud měření chybí, jsou údaje null a isFresh = false."
+  })
+  @ApiOkResponse({ type: MeasurementGetLatestDtoOut })
+  async getLatest(
+    @Query() dtoIn: MeasurementGetLatestDtoIn,
+    @Req() req: Request
+  ): Promise<MeasurementGetLatestDtoOut> {
+    return this.measurementService.getLatest(dtoIn, req.query);
   }
 }

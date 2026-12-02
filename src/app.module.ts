@@ -8,6 +8,7 @@ import { ProductModule } from "./modules/product/product.module";
 import { WeighingPointModule } from "./modules/weighing-point/weighing-point.module";
 import { IotModule } from "./modules/iot/iot.module";
 import { MeasurementModule } from "./modules/measurement/measurement.module";
+import { ConfigurationModule } from "./modules/configuration/configuration.module";
 
 @Module({
   imports: [
@@ -16,7 +17,8 @@ import { MeasurementModule } from "./modules/measurement/measurement.module";
     ProductModule,
     WeighingPointModule,
     IotModule,
-    MeasurementModule
+    MeasurementModule,
+    ConfigurationModule
   ],
   providers: [
     {

@@ -9,6 +9,8 @@ import {
   CommandError
 } from "../../common/utils/uu-app-error";
 import {
+  MeasurementGetLatestDtoIn,
+  MeasurementGetLatestDtoOut,
   MeasurementIngestDtoIn,
   MeasurementIngestDtoOut
 } from "./measurement.dto";
@@ -136,6 +138,50 @@ export class MeasurementService {
       stockEstimate: evaluatedPoint?.lastValidStockEstimate ?? null,
       measurementStatus:
         evaluatedPoint?.measurementStatus ?? "waitingForMeasurement",
+      uuAppErrorMap
+    };
+  }
+
+  /**
+   * 12. Command: measurement/getLatest (BUC-05, BUC-06)
+   */
+  async getLatest(
+    dtoIn: MeasurementGetLatestDtoIn,
+    rawQuery: unknown
+  ): Promise<MeasurementGetLatestDtoOut> {
+    // Step 1: Standardní validace dtoIn (unsupportedKeys; chybějící weighingPointId -> invalidDtoIn řeší ValidationPipe)
+    const uuAppErrorMap = checkUnsupportedKeys(
+      rawQuery,
+      ["weighingPointId"],
+      "measurement/getLatest"
+    );
+
+    // Step 2: Načte vážicí místo podle weighingPointId -> jinak Error weighingPointNotFound
+    const point = await this.weighingPointDao.get({
+      weighingPointId: dtoIn.weighingPointId
+    });
+    if (!point) {
+      throw new CommandError(
+        "measurement/getLatest",
+        "weighingPointNotFound",
+        "Weighing point does not exist.",
+        { weighingPointId: dtoIn.weighingPointId },
+        404
+      );
+    }
+
+    // Step 3: Načte nejnovější měření zdroje místa a vyhodnotí aktuálnost (isFresh)
+    const latest = await this.measurementDao.getLatestBySourceId(point.sourceId);
+
+    // Step 4: Vrátí údaje posledního měření, nebo null hodnoty, pokud měření chybí
+    return {
+      weighingPointId: point.weighingPointId,
+      sourceId: point.sourceId,
+      measurementId: latest?.measurementId ?? null,
+      measuredWeight: latest?.measuredWeight ?? null,
+      measuredAt: latest?.measuredAt ?? null,
+      measurementQuality: latest?.measurementQuality ?? null,
+      isFresh: latest ? !this.stockEvaluationService.isStale(latest.measuredAt) : false,
       uuAppErrorMap
     };
   }

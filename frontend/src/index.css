@@ -1,0 +1,574 @@
+/* ── Základ ─────────────────────────────────────────────── */
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --border: #dfe3e8;
+  --text: #1d2430;
+  --muted: #667085;
+  --primary: #2453d6;
+  --primary-hover: #1c43b0;
+
+  --success-bg: #e6f4ea;
+  --success-fg: #1e6b36;
+  --warning-bg: #fff4e0;
+  --warning-fg: #8a5300;
+  --danger-bg: #fdecea;
+  --danger-fg: #a4231b;
+  --info-bg: #e8f0fe;
+  --info-fg: #1f4ea3;
+  --neutral-bg: #eef0f3;
+  --neutral-fg: #4b5563;
+
+  --radius: 8px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2 {
+  margin: 0;
+  line-height: 1.25;
+}
+h1 {
+  font-size: 1.6rem;
+}
+h2 {
+  font-size: 1.15rem;
+}
+
+a {
+  color: var(--primary);
+}
+
+code {
+  background: var(--neutral-bg);
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: 0.85em;
+}
+
+/* ── Layout ─────────────────────────────────────────────── */
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 24px;
+  height: 56px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.app-header__brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.app-header__logo {
+  font-size: 1.3rem;
+}
+.app-header__nav {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+}
+.app-header__nav a {
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+}
+.app-header__nav a:hover {
+  background: var(--neutral-bg);
+}
+.app-header__nav a.active {
+  background: var(--info-bg);
+  color: var(--info-fg);
+  font-weight: 600;
+}
+.app-header__profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.app-main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.page-header p {
+  margin: 4px 0 0;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+}
+
+.section {
+  margin-top: 24px;
+}
+.section > h2,
+.section__title-row {
+  margin-bottom: 10px;
+}
+.section__title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.detail {
+  margin-top: 24px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.detail__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* ── Tabulky ────────────────────────────────────────────── */
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th,
+.table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.table th {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  background: #fafbfc;
+}
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+.table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.table .actions {
+  text-align: right;
+  white-space: nowrap;
+}
+.cell-title {
+  font-weight: 600;
+}
+
+.table--clickable tbody tr {
+  cursor: pointer;
+}
+.table--clickable tbody tr:hover {
+  background: #f7f9fc;
+}
+.table--clickable tbody tr:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.table tbody tr.is-selected {
+  background: var(--info-bg);
+}
+/* ohraničení řádku pod minimem */
+.table tbody tr.is-below-minimum td {
+  border-top: 2px solid var(--danger-fg);
+  border-bottom: 2px solid var(--danger-fg);
+}
+.table tbody tr.is-below-minimum td:first-child {
+  border-left: 2px solid var(--danger-fg);
+}
+.table tbody tr.is-below-minimum td:last-child {
+  border-right: 2px solid var(--danger-fg);
+}
+
+/* ── Štítky ─────────────────────────────────────────────── */
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge--success {
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+.badge--warning {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+.badge--danger {
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+.badge--info {
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+.badge--neutral {
+  background: var(--neutral-bg);
+  color: var(--neutral-fg);
+}
+
+/* ── Panely ─────────────────────────────────────────────── */
+.panel {
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  margin: 12px 0;
+}
+.panel p {
+  margin: 4px 0;
+}
+.panel ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+.panel--info {
+  background: var(--info-bg);
+  border-color: transparent;
+  color: var(--info-fg);
+}
+.panel--warning {
+  background: var(--warning-bg);
+  border-color: transparent;
+  color: var(--warning-fg);
+}
+.panel--danger {
+  background: var(--danger-bg);
+  border-color: transparent;
+  color: var(--danger-fg);
+}
+.panel--success {
+  background: var(--success-bg);
+  border-color: transparent;
+  color: var(--success-fg);
+}
+
+.comparison {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 1.1rem;
+}
+.comparison__op,
+.comparison__arrow {
+  color: var(--muted);
+}
+
+/* ── Formuláře ──────────────────────────────────────────── */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 520px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.field__label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.field__hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.field__error {
+  font-size: 0.8rem;
+  color: var(--danger-fg);
+}
+input,
+select {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+input:focus,
+select:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+}
+input[aria-invalid="true"] {
+  border-color: var(--danger-fg);
+}
+.form__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.info-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  background: var(--neutral-bg);
+  border-radius: 6px;
+}
+.info-panel__label {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.info-panel__value {
+  font-weight: 600;
+}
+.info-panel--muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* ── Tlačítka ───────────────────────────────────────────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  text-decoration: none;
+}
+.btn:hover:not(:disabled) {
+  background: var(--neutral-bg);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn--primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.btn--primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+.btn--ghost {
+  background: transparent;
+}
+
+/* ── Záložky ────────────────────────────────────────────── */
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+.tabs__tab {
+  font: inherit;
+  padding: 8px 16px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.tabs__tab.is-active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+  font-weight: 600;
+}
+
+/* ── Loader ─────────────────────────────────────────────── */
+.loader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 24px;
+  color: var(--muted);
+}
+.loader__spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── Doplňky (krok 2) ───────────────────────────────────── */
+h3 {
+  font-size: 1rem;
+  margin: 16px 0 6px;
+}
+
+.btn--small {
+  padding: 4px 10px;
+  font-size: 0.85rem;
+}
+.btn.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.table .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-block;
+  margin: 2px 4px 2px 0;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+.grid-2--tight {
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+@media (max-width: 800px) {
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 8px 0;
+}
+.facts dt {
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+.plain-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+}
+.plain-list li {
+  padding: 4px 0;
+}
+
+.instruction {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--primary);
+  background: var(--info-bg);
+  border-radius: 0 6px 6px 0;
+}
+
+.measurement {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+}
+.measurement__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.measurement__weight {
+  font-size: 1.3rem;
+}
+
+.calc {
+  padding: 10px 12px;
+  background: var(--success-bg);
+  color: var(--success-fg);
+  border-radius: 6px;
+}
+
+fieldset.field {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.source-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.source-row input {
+  flex: 1;
+}
+
+.tabs {
+  align-items: center;
+}
+.tabs__refresh {
+  margin-left: auto;
+}
+
+.next-steps {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}

@@ -36,7 +36,7 @@ The backend combines **Option B (Enterprise NestJS Modularity)** and **Option C 
 | **Application Framework** | **NestJS 10 + TypeScript (`@Module`, `@Controller`, `@Injectable`)** | Clean separation between HTTP route declarations (`*.controller.ts`) and pure business logic steps (`*.service.ts`). |
 | **Persistence & ODM** | **Mongoose 8 + `@nestjs/mongoose` (`@Schema`, `@Prop`)** | Formal ODM Schema classes for all 5 entities (`Product`, `WeighingPoint`, `Measurement`, `IotNode`, `IotGateway`) and `@Injectable()` DAO classes. Connects to **MongoDB Atlas (Free M0)** in the cloud or automatically uses local Mongoose-validated JSON storage (`./data/biot-store.json`) with zero setup. |
 | **Validation & DTOs** | **`class-validator` + `class-transformer`** | Declarative DTO classes (`*.dto.ts`) enforcing `dtoInValidationSchema` rules and automatically formatting `invalidDtoIn` in `uuAppErrorMap`. |
-| **Interactive API Docs** | **OpenAPI 3.0 + `@nestjs/swagger` (`/docs`)** | Pre-populated interactive Swagger UI at `http://localhost:3000/docs` where anyone can inspect and execute all 10 Commands with 1 click. |
+| **Interactive API Docs** | **OpenAPI 3.0 + `@nestjs/swagger` (`/docs`)** | Pre-populated interactive Swagger UI at `http://localhost:3000/docs` where anyone can inspect and execute all 12 Commands with 1 click. |
 | **Authorization & Errors** | **NestJS `@Profiles()` Guard & `UuAppExceptionFilter`** | Enforces `Authorities`, `Readers`, and `Gateways` profiles and formats every error/warning into the standard `uuAppErrorMap`. |
 
 ---
@@ -69,8 +69,9 @@ src/
     ├── product/                            # Commands 1, 2, 6 (product/create, update, calibrateUnitWeight)
     ├── weighing-point/                     # Commands 3, 4, 5 (weighingPoint/save, assignProduct, confirmTare)
     ├── iot/                                # Commands 7, 8 (gateway/register, iotNode/connect)
-    ├── measurement/                        # Command 9 (measurement/ingest)
-    └── stock-overview/                     # Command 10 (stockOverview/load) + BUC-12/BUC-14 evaluation
+    ├── measurement/                        # Commands 9, 12 (measurement/ingest, measurement/getLatest)
+    ├── stock-overview/                     # Command 10 (stockOverview/load) + BUC-12/BUC-14 evaluation
+    └── configuration/                      # Command 11 (configuration/load) – admin frontend lists
 ```
 
 ---
@@ -98,6 +99,12 @@ npm run dev
 2. **Free Web Service (`Render.com`)**: Connect this GitHub repository on [render.com](https://render.com) (automatically uses `render.yaml`, exposes `/health`, and auto-seeds an empty MongoDB database when `SEED_ON_EMPTY=true`) and set `MONGODB_URI` in the Environment settings.
 
 See [`DEPLOYMENT.md`](./DEPLOYMENT.md) for the complete step-by-step cloud deployment and IoT Gateway cloud connection guide.
+
+---
+
+## Frontend
+
+The `frontend/` directory contains the React + Vite frontend (`stockApp` + `adminApp`). See [`frontend/README.md`](./frontend/README.md).
 
 ---
 

@@ -3,7 +3,7 @@ import assert from "assert";
 import { createApp } from "./main";
 
 async function runTests() {
-  console.log("🧪 Starting automated test suite for all 10 BIOT NestJS + Mongoose Commands...\n");
+  console.log("🧪 Starting automated test suite for all 12 BIOT NestJS + Mongoose Commands...\n");
   const app = await createApp();
   await app.listen(0);
   const serverUrl = await app.getUrl();
@@ -11,11 +11,14 @@ async function runTests() {
   async function callCommand(
     method: "GET" | "POST",
     path: string,
-    body?: Record<string, unknown>
+    body?: Record<string, unknown>,
+    extraHeaders: Record<string, string> = {}
   ) {
+    const headers: Record<string, string> = { ...extraHeaders };
+    if (body) headers["Content-Type"] = "application/json";
     const res = await fetch(`${serverUrl}${path}`, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : undefined,
+      headers,
       body: body ? JSON.stringify(body) : undefined
     });
     const json = (await res.json()) as any;
@@ -177,8 +180,91 @@ async function runTests() {
     `✅ 10. stockOverview/load -> stockEstimate=${overviewItem.stockEstimate} ks, minimumStock=${overviewItem.minimumStock} ks, status=${overviewItem.minimumStockStatus}`
   );
 
+  // 11. configuration/load (adminApp)
+  const res11 = await callCommand("GET", "/configuration/load");
+  assert.strictEqual(res11.statusCode, 200, "configuration/load should return 200");
+  const cfg = res11.json;
+  const cfgProduct = cfg.productList.find((p: any) => p.productId === createdProduct.productId);
+  assert.ok(cfgProduct, "configuration/load should contain created product");
+  assert.strictEqual(cfgProduct.unitWeight, 5.0);
+  assert.strictEqual(cfgProduct.minimumStockStatus, "belowMinimum");
+  const cfgPoint = cfg.weighingPointList.find((w: any) => w.weighingPointId === wpId);
+  assert.ok(cfgPoint, "configuration/load should contain created weighing point");
+  assert.strictEqual(cfgPoint.sourceId, srcId);
+  assert.strictEqual(cfgPoint.tareWeight, 100.0);
+  assert.strictEqual(cfgPoint.productId, createdProduct.productId);
+  assert.ok(cfg.gatewayList.some((g: any) => g.gatewayId === gwId), "should contain gateway");
+  const cfgNode = cfg.iotNodeList.find((n: any) => n.nodeId === nodeId);
+  assert.ok(cfgNode, "configuration/load should contain IoT node");
+  assert.deepStrictEqual(cfgNode.sourceIds, [srcId]);
+  console.log(
+    `✅ 11. configuration/load -> ${cfg.productList.length} products, ${cfg.weighingPointList.length} weighing points, ${cfg.gatewayList.length} gateways, ${cfg.iotNodeList.length} nodes`
+  );
+
+  const res11b = await callCommand("GET", "/configuration/load", undefined, {
+    "x-uu-profile": "Readers"
+  });
+  assert.strictEqual(res11b.statusCode, 403, "configuration/load must be Authorities only");
+
+  const res11c = await callCommand("GET", "/configuration/load?foo=bar");
+  assert.strictEqual(res11c.statusCode, 200);
+  assert.ok(
+    res11c.json.uuAppErrorMap["biot-inventory-main/configuration/load/unsupportedKeys"],
+    "configuration/load should warn about unsupported keys"
+  );
+
+  // 12. measurement/getLatest (BUC-05, BUC-06)
+  const res12 = await callCommand(
+    "GET",
+    `/measurement/getLatest?weighingPointId=${encodeURIComponent(wpId)}`
+  );
+  assert.strictEqual(res12.statusCode, 200, "measurement/getLatest should return 200");
+  assert.strictEqual(res12.json.measurementId, calMeasId);
+  assert.strictEqual(res12.json.measuredWeight, 150.0);
+  assert.strictEqual(res12.json.measurementQuality, "validAndStable");
+  assert.strictEqual(res12.json.sourceId, srcId);
+  assert.strictEqual(res12.json.isFresh, true);
+  console.log(
+    `✅ 12. measurement/getLatest -> ${res12.json.measurementId}: ${res12.json.measuredWeight} g, ${res12.json.measurementQuality}, isFresh=${res12.json.isFresh}`
+  );
+
+  const res12b = await callCommand("GET", "/measurement/getLatest?weighingPointId=VM-NEEXISTUJE");
+  assert.strictEqual(res12b.statusCode, 404);
+  assert.ok(
+    res12b.json.uuAppErrorMap["biot-inventory-main/measurement/getLatest/weighingPointNotFound"],
+    "measurement/getLatest should return weighingPointNotFound"
+  );
+
+  const res12c = await callCommand("GET", "/measurement/getLatest");
+  assert.strictEqual(res12c.statusCode, 400, "missing weighingPointId -> invalidDtoIn");
+  assert.ok(res12c.json.uuAppErrorMap["biot-inventory-main/measurement/getLatest/invalidDtoIn"]);
+
+  // nové vážicí místo bez měření -> null hodnoty, isFresh=false
+  const res12d = await callCommand("POST", "/iotNode/connect", {
+    nodeId: `${nodeId}-X`,
+    nodeName: "Uzel bez měření",
+    gatewayId: gwId,
+    sourceIds: [`${nodeId}-X/V1`]
+  });
+  assert.strictEqual(res12d.statusCode, 200);
+  const res12e = await callCommand("POST", "/weighingPoint/save", {
+    weighingPointName: "Místo bez měření",
+    sourceId: `${nodeId}-X/V1`
+  });
+  assert.strictEqual(res12e.statusCode, 200);
+  const res12f = await callCommand(
+    "GET",
+    `/measurement/getLatest?weighingPointId=${encodeURIComponent(res12e.json.weighingPointId)}`
+  );
+  assert.strictEqual(res12f.statusCode, 200);
+  assert.strictEqual(res12f.json.measuredWeight, null);
+  assert.strictEqual(res12f.json.isFresh, false);
+  console.log(
+    `✅ 12b. measurement/getLatest -> místo ${res12e.json.weighingPointId} bez měření vrací null hodnoty`
+  );
+
   await app.close();
-  console.log("\n🎉 All 10 BIOT NestJS + Mongoose Commands verified and passed!");
+  console.log("\n🎉 All 12 BIOT NestJS + Mongoose Commands verified and passed!");
 }
 
 runTests().catch((err) => {

@@ -22,7 +22,7 @@ export async function createApp(): Promise<INestApplication> {
   const swaggerConfig = new DocumentBuilder()
     .setTitle("BIOT Automatic Inventory Monitoring – uuApp Backend (Tým 4)")
     .setDescription(
-      "Enterprise NestJS + Mongoose implementace backendu podle `BIOT DL Application Model - Tým 4` (10 Commands, 5 Mongoose Schemas & DAOs, Application Profiles)."
+      "Enterprise NestJS + Mongoose implementace backendu podle `BIOT DL Application Model - Tým 4` (12 Commands, 5 Mongoose Schemas & DAOs, Application Profiles)."
     )
     .setVersion("1.0.0")
     .build();

@@ -2,12 +2,21 @@
  * BIOT Automatic Inventory Monitoring – ESP32 + HX711 Weighing Node Firmware
  * Course: BIOT – Tým 4 (Unicorn University)
  *
- * Publishes JSON weight measurements over MQTT to the local BIOT Gateway (BR-001)
- * using the exact topic and payload schema shared with the Python simulator:
- *   - biot/nodes/{NODE_ID}/measurement  (QoS 1)
- *   - biot/nodes/{NODE_ID}/status       (retained + LWT)
- *   - biot/nodes/{NODE_ID}/commands     (subscribed downlink: measure_now, set_interval)
- *   - biot/nodes/{NODE_ID}/ack          (command acknowledgement)
+ * Dual-transport firmware aligned 1:1 with the BIOT Gateway (BR-001):
+ *   1. USB Serial Bridge mode (default when WIFI_SSID is unset/placeholder):
+ *      Emits structured `BIOT_JSON:{...}` lines over USB-C (115200 baud) for
+ *      `iot/run_hardware.py` -> local MQTT broker -> BiotGateway -> NestJS Backend.
+ *   2. Direct Wi-Fi + MQTT mode (when real WIFI_SSID is configured in config.h):
+ *      Publishes directly to:
+ *        - biot/nodes/{NODE_ID}/measurement  (QoS 1)
+ *        - biot/nodes/{NODE_ID}/status       (retained + LWT)
+ *        - biot/nodes/{NODE_ID}/commands     (subscribed downlink)
+ *        - biot/nodes/{NODE_ID}/ack          (command acknowledgement)
+ *
+ * Serial commands (115200 baud, works in both modes):
+ *   t [idx]               -> Tare channel idx (default 0)
+ *   c <grams> [idx]       -> Calibrate channel idx with known weight in grams
+ *   measure               -> Trigger immediate measurement cycle
  */
 
 #include <Arduino.h>
@@ -17,28 +26,34 @@
 #include <WiFi.h>
 #include <time.h>
 
-#include "config.h"
+#include "../include/config.h"
 
 namespace {
 
 WiFiClient wifiClient;
 PubSubClient mqttClient(wifiClient);
 HX711 scales[CHANNEL_COUNT];
+float activeScaleFactors[CHANNEL_COUNT];
 
 uint32_t measurementIntervalMs = DEFAULT_INTERVAL_MS;
 uint32_t lastMeasurementMs = 0;
 uint32_t sequenceCounter = 0;
 bool measureNowRequested = false;
+bool wifiEnabled = false;
 
 String topicMeasurement;
 String topicStatus;
 String topicCommands;
 String topicAck;
 
+bool isWifiConfigured() {
+    return strlen(WIFI_SSID) > 0 && strcmp(WIFI_SSID, "YOUR_WIFI_SSID") != 0;
+}
+
 String utcNowIso8601() {
     struct tm timeinfo;
-    if (!getLocalTime(&timeinfo, 100)) {
-        return "1970-01-01T00:00:00.000Z";
+    if (!wifiEnabled || !getLocalTime(&timeinfo, 50)) {
+        return "";
     }
     char buf[32];
     strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%S.000Z", &timeinfo);
@@ -48,9 +63,11 @@ String utcNowIso8601() {
 String buildMeasurementId(const char* sourceId) {
     sequenceCounter++;
     struct tm timeinfo;
-    char stamp[20] = "00000000000000";
-    if (getLocalTime(&timeinfo, 50)) {
+    char stamp[24];
+    if (wifiEnabled && getLocalTime(&timeinfo, 50)) {
         strftime(stamp, sizeof(stamp), "%Y%m%d%H%M%S", &timeinfo);
+    } else {
+        snprintf(stamp, sizeof(stamp), "UP%08lu", static_cast<unsigned long>(millis()));
     }
     String safeSource(sourceId);
     safeSource.replace("/", "-");
@@ -73,6 +90,9 @@ void sortFloatArray(float* arr, size_t n) {
 }
 
 void publishStatus(const char* statusValue) {
+    if (!wifiEnabled || !mqttClient.connected()) {
+        return;
+    }
     JsonDocument doc;
     doc["nodeId"] = NODE_ID;
     doc["status"] = statusValue;
@@ -80,7 +100,10 @@ void publishStatus(const char* statusValue) {
     for (size_t i = 0; i < CHANNEL_COUNT; ++i) {
         sources.add(CHANNELS[i].sourceId);
     }
-    doc["timestamp"] = utcNowIso8601();
+    String ts = utcNowIso8601();
+    if (ts.length() > 0) {
+        doc["timestamp"] = ts;
+    }
 
     String payload;
     serializeJson(doc, payload);
@@ -117,6 +140,15 @@ void handleCommand(char* topic, byte* payload, unsigned int length) {
             ack["ok"] = false;
             ack["detail"] = "intervalSeconds must be >= 0.5";
         }
+    } else if (strcmp(command, "tare") == 0) {
+        size_t idx = doc["params"]["channelIndex"] | 0;
+        if (idx < CHANNEL_COUNT) {
+            scales[idx].tare(10);
+            ack["detail"] = "channel tared";
+        } else {
+            ack["ok"] = false;
+            ack["detail"] = "invalid channelIndex";
+        }
     } else {
         ack["ok"] = false;
         ack["detail"] = "unsupported command";
@@ -124,52 +156,103 @@ void handleCommand(char* topic, byte* payload, unsigned int length) {
 
     String out;
     serializeJson(ack, out);
-    mqttClient.publish(topicAck.c_str(), out.c_str(), false);
+    if (wifiEnabled && mqttClient.connected()) {
+        mqttClient.publish(topicAck.c_str(), out.c_str(), false);
+    }
+}
+
+void handleSerialInput() {
+    if (!Serial.available()) {
+        return;
+    }
+    String line = Serial.readStringUntil('\n');
+    line.trim();
+    if (line.length() == 0) {
+        return;
+    }
+
+    if (line.equalsIgnoreCase("measure")) {
+        measureNowRequested = true;
+        return;
+    }
+
+    char cmd = tolower(line.charAt(0));
+    if (cmd == 't') {
+        size_t idx = 0;
+        if (line.length() > 1) {
+            idx = static_cast<size_t>(line.substring(1).toInt());
+        }
+        if (idx < CHANNEL_COUNT) {
+            scales[idx].tare(10);
+            Serial.printf("[%s] Tared %s (new zeroOffset=%ld)\n",
+                          NODE_ID, CHANNELS[idx].sourceId, scales[idx].get_offset());
+            measureNowRequested = true;
+        }
+    } else if (cmd == 'c') {
+        String rest = line.substring(1);
+        rest.trim();
+        int spaceIdx = rest.indexOf(' ');
+        float knownGrams = (spaceIdx > 0) ? rest.substring(0, spaceIdx).toFloat() : rest.toFloat();
+        size_t idx = (spaceIdx > 0) ? static_cast<size_t>(rest.substring(spaceIdx + 1).toInt()) : 0;
+        if (knownGrams > 0.0f && idx < CHANNEL_COUNT) {
+            double rawNet = scales[idx].get_value(15);
+            if (fabs(rawNet) >= 10.0) {
+                activeScaleFactors[idx] = static_cast<float>(rawNet / knownGrams);
+                scales[idx].set_scale(activeScaleFactors[idx]);
+                Serial.printf("[%s] Calibrated %s -> scaleFactor=%.4f\n",
+                              NODE_ID, CHANNELS[idx].sourceId, activeScaleFactors[idx]);
+                measureNowRequested = true;
+            }
+        }
+    }
 }
 
 void ensureWiFiConnected() {
-    if (WiFi.status() == WL_CONNECTED) {
+    if (!wifiEnabled || WiFi.status() == WL_CONNECTED) {
         return;
     }
     Serial.printf("[%s] Connecting to Wi-Fi '%s'...\n", NODE_ID, WIFI_SSID);
     WiFi.mode(WIFI_STA);
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    while (WiFi.status() != WL_CONNECTED) {
-        delay(500);
+    uint32_t start = millis();
+    while (WiFi.status() != WL_CONNECTED && (millis() - start) < 10000) {
+        delay(250);
         Serial.print(".");
     }
-    Serial.printf("\n[%s] Wi-Fi connected, IP=%s\n", NODE_ID, WiFi.localIP().toString().c_str());
-    configTime(0, 0, NTP_SERVER_1, NTP_SERVER_2);
+    if (WiFi.status() == WL_CONNECTED) {
+        Serial.printf("\n[%s] Wi-Fi connected, IP=%s\n", NODE_ID, WiFi.localIP().toString().c_str());
+        configTime(0, 0, NTP_SERVER_1, NTP_SERVER_2);
+    } else {
+        Serial.printf("\n[%s] Wi-Fi timeout — continuing in USB Serial mode\n", NODE_ID);
+    }
 }
 
 void ensureMqttConnected() {
-    if (mqttClient.connected()) {
+    if (!wifiEnabled || WiFi.status() != WL_CONNECTED || mqttClient.connected()) {
         return;
     }
 
-    // Build LWT payload for unexpected disconnects
     JsonDocument willDoc;
     willDoc["nodeId"] = NODE_ID;
     willDoc["status"] = "offline";
-    willDoc["timestamp"] = utcNowIso8601();
+    String ts = utcNowIso8601();
+    if (ts.length() > 0) {
+        willDoc["timestamp"] = ts;
+    }
     String willPayload;
     serializeJson(willDoc, willPayload);
 
     String clientId = "biot-node-" + String(NODE_ID);
-    while (!mqttClient.connected()) {
-        Serial.printf("[%s] Connecting to MQTT broker %s:%u...\n", NODE_ID, MQTT_HOST, MQTT_PORT);
-        bool connected = strlen(MQTT_USER) > 0
-            ? mqttClient.connect(clientId.c_str(), MQTT_USER, MQTT_PASS, topicStatus.c_str(), 1, true, willPayload.c_str())
-            : mqttClient.connect(clientId.c_str(), topicStatus.c_str(), 1, true, willPayload.c_str());
+    bool connected = strlen(MQTT_USER) > 0
+        ? mqttClient.connect(clientId.c_str(), MQTT_USER, MQTT_PASS, topicStatus.c_str(), 1, true, willPayload.c_str())
+        : mqttClient.connect(clientId.c_str(), topicStatus.c_str(), 1, true, willPayload.c_str());
 
-        if (connected) {
-            Serial.printf("[%s] MQTT connected\n", NODE_ID);
-            mqttClient.subscribe(topicCommands.c_str(), 1);
-            publishStatus("online");
-        } else {
-            Serial.printf("[%s] MQTT failed (rc=%d), retrying in 2s...\n", NODE_ID, mqttClient.state());
-            delay(2000);
-        }
+    if (connected) {
+        Serial.printf("[%s] MQTT connected to %s:%u\n", NODE_ID, MQTT_HOST, MQTT_PORT);
+        mqttClient.subscribe(topicCommands.c_str(), 1);
+        publishStatus("online");
+    } else {
+        Serial.printf("[%s] MQTT connect failed (rc=%d)\n", NODE_ID, mqttClient.state());
     }
 }
 
@@ -181,7 +264,7 @@ void measureAndPublishChannel(size_t index) {
     bool sensorReady = true;
 
     for (size_t i = 0; i < SAMPLES_PER_READING; ++i) {
-        if (!scale.wait_ready_timeout(300)) {
+        if (!scale.wait_ready_timeout(500)) {
             sensorReady = false;
             break;
         }
@@ -198,6 +281,11 @@ void measureAndPublishChannel(size_t index) {
         measuredWeight = samples[SAMPLES_PER_READING / 2];
         spread = samples[SAMPLES_PER_READING - 1] - samples[0];
 
+        // Clamp tiny sub-gram negative noise around empty scale to 0.00 g
+        if (measuredWeight > -2.0f && measuredWeight < 0.0f) {
+            measuredWeight = 0.0f;
+        }
+
         if (measuredWeight < MIN_VALID_WEIGHT_G || measuredWeight > MAX_VALID_WEIGHT_G) {
             quality = "invalid";
         } else if (spread > STABILITY_SPREAD_THRESHOLD_G) {
@@ -212,30 +300,35 @@ void measureAndPublishChannel(size_t index) {
     doc["measurementId"] = buildMeasurementId(cfg.sourceId);
     doc["sourceId"] = cfg.sourceId;
     doc["measuredWeight"] = roundf(measuredWeight * 100.0f) / 100.0f;
-    doc["measuredAt"] = utcNowIso8601();
+    String ts = utcNowIso8601();
+    if (ts.length() > 0) {
+        doc["measuredAt"] = ts;
+    }
     doc["measurementQuality"] = quality;
     doc["sampleCount"] = SAMPLES_PER_READING;
     doc["sampleSpreadG"] = roundf(spread * 1000.0f) / 1000.0f;
 
     String out;
     serializeJson(doc, out);
-    mqttClient.publish(topicMeasurement.c_str(), out.c_str(), false);
 
-    Serial.printf(
-        "[%s] %s -> %.2fg (%s, spread=%.3fg)\n",
-        NODE_ID,
-        cfg.sourceId,
-        measuredWeight,
-        quality,
-        spread
-    );
+    // Always emit machine-readable JSON line over USB Serial for the local bridge
+    Serial.print("BIOT_JSON:");
+    Serial.println(out);
+
+    // Also publish directly over MQTT when Wi-Fi is active
+    if (wifiEnabled && mqttClient.connected()) {
+        mqttClient.publish(topicMeasurement.c_str(), out.c_str(), false);
+    }
 }
 
 } // namespace
 
 void setup() {
     Serial.begin(115200);
-    delay(200);
+    delay(400);
+
+    // 80 MHz gives clean HX711 clock pulse timing on ESP32
+    setCpuFrequencyMhz(80);
 
     topicMeasurement = "biot/nodes/" + String(NODE_ID) + "/measurement";
     topicStatus = "biot/nodes/" + String(NODE_ID) + "/status";
@@ -244,22 +337,39 @@ void setup() {
 
     for (size_t i = 0; i < CHANNEL_COUNT; ++i) {
         scales[i].begin(CHANNELS[i].doutPin, CHANNELS[i].sckPin);
-        scales[i].set_scale(CHANNELS[i].scaleFactor);
-        scales[i].set_offset(CHANNELS[i].zeroOffset);
+        activeScaleFactors[i] = CHANNELS[i].scaleFactor;
+        scales[i].set_scale(activeScaleFactors[i]);
+        if (CHANNELS[i].zeroOffset != 0L) {
+            scales[i].set_offset(CHANNELS[i].zeroOffset);
+        } else if (scales[i].wait_ready_timeout(1500)) {
+            scales[i].tare(10);
+        }
     }
 
-    mqttClient.setServer(MQTT_HOST, MQTT_PORT);
-    mqttClient.setBufferSize(512);
-    mqttClient.setCallback(handleCommand);
+    wifiEnabled = isWifiConfigured();
+    if (wifiEnabled) {
+        mqttClient.setServer(MQTT_HOST, MQTT_PORT);
+        mqttClient.setBufferSize(512);
+        mqttClient.setCallback(handleCommand);
+        ensureWiFiConnected();
+        ensureMqttConnected();
+    } else {
+        Serial.printf("[%s] Ready in USB-Serial Bridge mode (CPU=%uMHz, channels=%u)\n",
+                      NODE_ID, getCpuFrequencyMhz(), static_cast<unsigned>(CHANNEL_COUNT));
+    }
 
-    ensureWiFiConnected();
-    ensureMqttConnected();
+    // Trigger an immediate reading on startup
+    measureNowRequested = true;
 }
 
 void loop() {
-    ensureWiFiConnected();
-    ensureMqttConnected();
-    mqttClient.loop();
+    handleSerialInput();
+
+    if (wifiEnabled) {
+        ensureWiFiConnected();
+        ensureMqttConnected();
+        mqttClient.loop();
+    }
 
     const uint32_t now = millis();
     if (measureNowRequested || (now - lastMeasurementMs >= measurementIntervalMs)) {

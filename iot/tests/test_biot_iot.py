@@ -295,3 +295,29 @@ def test_end_to_end_mqtt_gateway_to_backend_with_outage_recovery(tmp_path: Path)
         gateway.stop()
         broker.stop()
         backend.stop()
+
+
+def test_esp32_serial_bridge_json_parsing() -> None:
+    from node.serial_bridge import parse_esp32_json_line
+
+    # Non-protocol log lines are safely ignored
+    assert parse_esp32_json_line("[UZ-001] Ready in USB-Serial Bridge mode") is None
+
+    # Valid BIOT_JSON line without NTP timestamp gets enriched with UTC measuredAt & unique ID
+    raw = (
+        'BIOT_JSON:{"nodeId":"UZ-001","measurementId":"M-UP00001234-UZ-001-V1-0001",'
+        '"sourceId":"UZ-001/V1","measuredWeight":225.84,"measurementQuality":"validAndStable",'
+        '"sampleCount":5,"sampleSpreadG":0.03}'
+    )
+    msg = parse_esp32_json_line(raw, seq_hint=7)
+    assert msg is not None
+    assert msg.nodeId == "UZ-001"
+    assert msg.sourceId == "UZ-001/V1"
+    assert msg.measuredWeight == 225.84
+    assert msg.measurementQuality == "validAndStable"
+    assert msg.measuredAt.endswith("Z") and not msg.measuredAt.startswith("1970-")
+    assert msg.measurementId.endswith("-UZ-001-V1-0007")
+
+    # Malformed BIOT_JSON raises PayloadValidationError
+    with pytest.raises(PayloadValidationError):
+        parse_esp32_json_line("BIOT_JSON:{not-valid-json")

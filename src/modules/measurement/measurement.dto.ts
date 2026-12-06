@@ -73,3 +73,43 @@ export class MeasurementIngestDtoOut {
   @ApiProperty({ example: {} })
   uuAppErrorMap: Record<string, unknown>;
 }
+
+/**
+ * 12. Command: measurement/getLatest (BUC-05, BUC-06)
+ */
+export class MeasurementGetLatestDtoIn {
+  @ApiProperty({ example: "VM-001" })
+  @IsString()
+  @IsNotEmpty()
+  weighingPointId: string;
+}
+
+export class MeasurementGetLatestDtoOut {
+  @ApiProperty({ example: "VM-001" })
+  weighingPointId: string;
+
+  @ApiProperty({ example: "UZ-001/V1" })
+  sourceId: string;
+
+  @ApiProperty({ example: "M-20261025-0101", nullable: true })
+  measurementId: string | null;
+
+  @ApiProperty({ example: 100.0, nullable: true })
+  measuredWeight: number | null;
+
+  @ApiProperty({ example: "2026-10-25T10:00:00.000Z", nullable: true })
+  measuredAt: string | null;
+
+  @ApiProperty({
+    example: "validAndStable",
+    enum: ["validAndStable", "unstable", "invalid"],
+    nullable: true
+  })
+  measurementQuality: MeasurementQuality | null;
+
+  @ApiProperty({ example: true })
+  isFresh: boolean;
+
+  @ApiProperty({ example: {} })
+  uuAppErrorMap: Record<string, unknown>;
+}

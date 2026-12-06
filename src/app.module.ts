@@ -8,6 +8,7 @@ import { ProductModule } from "./modules/product/product.module";
 import { WeighingPointModule } from "./modules/weighing-point/weighing-point.module";
 import { IotModule } from "./modules/iot/iot.module";
 import { MeasurementModule } from "./modules/measurement/measurement.module";
+import { ConfigurationModule } from "./modules/configuration/configuration.module";
 import { HealthController } from "./health.controller";
 
 @Module({
@@ -17,7 +18,8 @@ import { HealthController } from "./health.controller";
     ProductModule,
     WeighingPointModule,
     IotModule,
-    MeasurementModule
+    MeasurementModule,
+    ConfigurationModule
   ],
   controllers: [HealthController],
   providers: [

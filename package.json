@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsc -p tsconfig.json && node dist/main.js",
     "start": "tsc -p tsconfig.json && node dist/main.js",
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && npm --prefix frontend ci --include=dev && npm --prefix frontend run build",
     "start:prod": "node dist/main.js",
     "test": "tsc -p tsconfig.json && node dist/test-commands.js"
   },

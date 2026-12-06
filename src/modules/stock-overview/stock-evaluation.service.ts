@@ -77,14 +77,16 @@ export class StockEvaluationService {
       new Date(latest.measuredAt).getTime() >=
       new Date(point.configurationValidFrom).getTime();
 
+    const TARE_NOISE_TOLERANCE_G = 0.5;
+    const netWeight = latest.measuredWeight - point.tareWeight;
+
     if (
       isAfterConfig &&
       latest.measurementQuality === "validAndStable" &&
-      latest.measuredWeight >= point.tareWeight
+      netWeight >= -TARE_NOISE_TOLERANCE_G
     ) {
-      const pieces = Math.round(
-        (latest.measuredWeight - point.tareWeight) / resolvedProduct.unitWeight
-      );
+      const clampedNet = Math.max(0, netWeight);
+      const pieces = Math.round(clampedNet / resolvedProduct.unitWeight);
       const status: WeighingPointMeasurementStatus = this.isStale(latest.measuredAt)
         ? "stale"
         : "current";
